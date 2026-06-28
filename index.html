@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Wardrobe Swipe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700;800&family=Outfit:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #020617; /* slate-950 */
+            color: #f8fafc;
+            touch-action: none; /* Prevent scroll while swiping */
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- Boutique Rack Environments --- */
+        .boutique-grid {
+            background-image: 
+                linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+            background-size: 25px 25px;
+            background-position: center top;
+        }
+
+        .rack-zone {
+            transition: opacity 0.3s ease, background-color 0.3s ease, transform 0.3s ease;
+        }
+
+        .zone-is {
+            background: linear-gradient(to right, rgba(236, 72, 153, 0.1), transparent); /* pink-500 */
+        }
+
+        .zone-are {
+            background: linear-gradient(to left, rgba(6, 182, 212, 0.1), transparent); /* sky-500 */
+        }
+
+        .zone-active-is {
+            background: linear-gradient(to right, rgba(236, 72, 153, 0.25), transparent);
+            box-shadow: inset 10px 0 30px rgba(236, 72, 153, 0.3);
+        }
+
+        .zone-active-are {
+            background: linear-gradient(to left, rgba(6, 182, 212, 0.25), transparent);
+            box-shadow: inset -10px 0 30px rgba(6, 182, 212, 0.3);
+        }
+
+        /* --- Tinder Style Card Deck --- */
+        #card-deck {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            perspective: 1000px;
+            z-index: 20;
+        }
+
+        .swipe-card {
+            position: absolute;
+            width: 80%;
+            max-width: 320px;
+            aspect-ratio: 4/5;
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 3px solid #334155;
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(255,255,255,0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            text-align: center;
+            cursor: grab;
+            user-select: none;
+            will-change: transform;
+            transform-origin: 50% 100%;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .swipe-card:active {
+            cursor: grabbing;
+        }
+
+        .swipe-card.dragging {
+            transition: none; /* Disable transition while actively dragging */
+        }
+
+        /* Stack Visual Depth */
+        .card-behind-1 {
+            transform: translateY(-15px) scale(0.95);
+            opacity: 0.8;
+            pointer-events: none;
+            box-shadow: none;
+            border-color: #1e293b;
+        }
+        
+        .card-behind-2 {
+            transform: translateY(-30px) scale(0.9);
+            opacity: 0.5;
+            pointer-events: none;
+            box-shadow: none;
+            border-color: #0f172a;
+        }
+
+        /* Swipe Stamps */
+        .card-stamp {
+            position: absolute;
+            top: 25px;
+            padding: 6px 14px;
+            border: 4px solid;
+            border-radius: 12px;
+            font-size: 1.5rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            opacity: 0;
+            z-index: 10;
+            pointer-events: none;
+            font-family: 'Fredoka', sans-serif;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .stamp-is { 
+            left: 20px; 
+            color: #ec4899; /* pink-500 */
+            border-color: #ec4899; 
+            transform: rotate(-15deg); 
+            box-shadow: 0 0 15px rgba(236,72,153,0.4), inset 0 0 10px rgba(236,72,153,0.4);
+        }
+        .stamp-are { 
+            right: 20px; 
+            color: #0ea5e9; /* sky-500 */
+            border-color: #0ea5e9; 
+            transform: rotate(15deg); 
+            box-shadow: 0 0 15px rgba(14,165,233,0.4), inset 0 0 10px rgba(14,165,233,0.4);
+        }
+
+        /* Swipe Out Animations */
+        @keyframes swipeLeft {
+            to { transform: translate(-150vw, -100px) rotate(-30deg); opacity: 0; }
+        }
+        @keyframes swipeRight {
+            to { transform: translate(150vw, -100px) rotate(30deg); opacity: 0; }
+        }
+        
+        .anim-swipe-left { animation: swipeLeft 0.5s forwards ease-in; pointer-events: none; }
+        .anim-swipe-right { animation: swipeRight 0.5s forwards ease-in; pointer-events: none; }
+
+        /* Error Shake / Rubberband snap */
+        @keyframes errorShake {
+            0%, 100% { transform: translateX(0) rotate(0deg); }
+            20% { transform: translateX(-15px) rotate(-5deg); border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.6); }
+            40% { transform: translateX(15px) rotate(5deg); border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.6); }
+            60% { transform: translateX(-15px) rotate(-5deg); border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.6); }
+            80% { transform: translateX(15px) rotate(5deg); border-color: #ef4444; box-shadow: 0 0 20px rgba(239, 68, 68, 0.6); }
+        }
+        .shake-error {
+            animation: errorShake 0.5s ease-in-out;
+        }
+
+        /* Flying duplicate token */
+        .flying-token {
+            position: fixed;
+            z-index: 100;
+            pointer-events: none;
+            transition: all 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+            margin: 0 !important;
+        }
+
+        /* Spark particles for success */
+        .spark {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0;
+        }
+
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Virtual Hanger racks in the background */
+        .hanger-slot {
+            width: 32px;
+            height: 32px;
+            background: rgba(255,255,255,0.05);
+            border: 2px dashed rgba(255,255,255,0.1);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+
+        .hanger-filled {
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2);
+            animation: snapHanger 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes snapHanger {
+            0% { transform: scale(0.5); }
+            100% { transform: scale(1); }
+        }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center boutique-grid">
+
+    <!-- Mobile App Container -->
+    <div class="w-full h-full sm:h-[95vh] sm:max-w-md bg-slate-950 sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 shadow-2xl flex flex-col relative overflow-hidden">
+        
+        <!-- Header HUD -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2.5 text-pink-500">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                <h1 class="font-display font-bold tracking-wider text-sm uppercase text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-fuchsia-400">Wardrobe Swipe</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1 rounded-full font-bold font-terminal" id="progress-tracker">
+                SORTED 0/10
+            </div>
+        </header>
+
+        <!-- Main Triage Arena -->
+        <main class="flex-1 w-full flex relative overflow-hidden">
+            
+            <!-- Left Zone Guide (IS) -->
+            <div id="zone-is" class="flex-1 flex flex-col items-start justify-start p-4 opacity-50 rack-zone zone-is border-r border-slate-900 pt-16 gap-3">
+                <span class="font-terminal text-[10px] text-pink-500 font-bold uppercase tracking-wider block">IS Rack (Singular)</span>
+                
+                <!-- Tiny visual hangers -->
+                <div class="grid grid-cols-2 gap-2 w-full mt-4" id="rack-is-container">
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                </div>
+            </div>
+
+            <!-- Right Zone Guide (ARE) -->
+            <div id="zone-are" class="flex-1 flex flex-col items-end justify-start p-4 opacity-50 rack-zone zone-are pt-16 gap-3">
+                <span class="font-terminal text-[10px] text-sky-400 font-bold uppercase tracking-wider block">ARE Rack (Plural)</span>
+                
+                <!-- Tiny visual hangers -->
+                <div class="grid grid-cols-2 gap-2 w-full mt-4" id="rack-are-container">
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                    <div class="hanger-slot"></div>
+                </div>
+            </div>
+
+            <!-- Draggable Cards Stack Deck -->
+            <div id="card-deck" class="absolute inset-0">
+                <!-- Cards injected by JS -->
+            </div>
+
+            <!-- Particles Layer -->
+            <div id="particles-layer" class="absolute inset-0 pointer-events-none z-50"></div>
+
+        </main>
+
+        <!-- Bottom Controls & Helper Hints -->
+        <footer class="bg-slate-900 border-t border-slate-800 p-5 shrink-0 flex flex-col items-center gap-4 relative z-30 pb-safe">
+            
+            <div class="text-center w-full px-4">
+                <p class="text-[10px] font-terminal text-slate-500 uppercase tracking-widest mb-1">Diagnostic Clue</p>
+                <p id="helper-hint" class="text-xs font-semibold text-slate-400 leading-snug">
+                    Swipe cards LEFT to the IS rack, or RIGHT to the ARE rack.
+                </p>
+            </div>
+
+            <div class="flex justify-between w-full max-w-[280px]">
+                <button id="btn-swipe-is" class="w-14 h-14 rounded-full bg-slate-800 border-2 border-pink-500 text-pink-500 flex items-center justify-center shadow-lg active:scale-95 transition-transform" aria-label="Swipe Left">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                </button>
+                <button id="btn-swipe-are" class="w-14 h-14 rounded-full bg-slate-800 border-2 border-sky-500 text-sky-500 flex items-center justify-center shadow-lg active:scale-95 transition-transform" aria-label="Swipe Right">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+            </div>
+
+        </footer>
+
+        <!-- Complete Overlay -->
+        <div id="end-overlay" class="absolute inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <div class="text-7xl mb-6 animate-bounce">👔👚✨</div>
+            <h2 class="font-display text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-fuchsia-400 mb-2 uppercase tracking-wide">Boutique Sorted!</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed max-w-xs">
+                Incredible sorting coordination! You completed all categorizations with 100% accurate subject-verb agreement.
+            </p>
+            <button onclick="location.reload()" class="w-full max-w-[240px] bg-pink-600 hover:bg-pink-500 text-white font-display font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition-transform tracking-wider uppercase text-sm">
+                Next Shift
+            </button>
+        </div>
+
+        <!-- Start Overlay Screen -->
+        <div id="start-overlay" class="absolute inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+            <div class="text-6xl mb-6">👖👔</div>
+            <h1 class="font-display text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-fuchsia-400 mb-4 tracking-widest uppercase">The Wardrobe Swipe</h1>
+            <p class="text-slate-400 text-sm font-medium leading-relaxed mb-8 max-w-xs">
+                Sort the messy garments! Swipe cards <span class="text-pink-400 font-bold">LEFT (IS)</span> for singular items, or <span class="text-sky-400 font-bold">RIGHT (ARE)</span> for plural items (pants, shoes, socks).
+            </p>
+            <button id="btn-start" class="w-full max-w-[240px] bg-pink-600 hover:bg-pink-500 text-white font-display font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition-transform tracking-wider uppercase text-sm">
+                Begin Sorting
+            </button>
+        </div>
+
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Phonics Datasets & Vector Assets --- -->
+    <script>
+        // Custom SVG Vector Assets designed directly from Textbook images
+        const svgSocks = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <!-- Left Sock -->
+                <path d="M35,25 L45,25 L45,55 C45,60 50,65 55,65 L60,65 C65,65 65,55 60,55 L52,55 L42,42 Z" fill="#6366f1" stroke="#312e81" stroke-width="2"/>
+                <path d="M35,25 L45,25" stroke="#a5b4fc" stroke-width="4" stroke-linecap="round"/>
+                <path d="M53,60 L58,60" stroke="#a5b4fc" stroke-width="3" stroke-linecap="round"/>
+                <!-- Right Sock -->
+                <path d="M45,30 L55,30 L55,60 C55,65 60,70 65,70 L70,70 C75,70 75,60 70,60 L62,60 L52,47 Z" fill="#6366f1" stroke="#312e81" stroke-width="2"/>
+                <path d="M45,30 L55,30" stroke="#a5b4fc" stroke-width="4" stroke-linecap="round"/>
+                <path d="M63,65 L68,65" stroke="#a5b4fc" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+        `;
+
+        const svgShoes = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <!-- Left Shoe -->
+                <path d="M20,55 Q30,40 50,45 L50,65 Q30,65 20,55 Z" fill="#b45309" stroke="#78350f" stroke-width="2" />
+                <rect x="25" y="58" width="22" height="4" fill="#451a03" />
+                <!-- Right Shoe -->
+                <path d="M50,55 Q60,40 80,45 L80,65 Q60,65 50,55 Z" fill="#b45309" stroke="#78350f" stroke-width="2" />
+                <rect x="55" y="58" width="22" height="4" fill="#451a03" />
+            </svg>
+        `;
+
+        const svgPants = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <path d="M35,25 L65,25 L68,32 L60,85 L48,85 L50,40 L40,85 L28,85 L32,32 Z" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="2" />
+                <line x1="35" y1="25" x2="65" y2="25" stroke="#1e3a8a" stroke-width="3" />
+                <rect x="46" y="27" width="8" height="6" fill="#f59e0b" />
+            </svg>
+        `;
+
+        const svgSkirt = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <rect x="35" y="25" width="30" height="6" rx="2" fill="#be123c" />
+                <path d="M 36,31 L 64,31 L 78,85 L 22,85 Z" fill="#fb7185" />
+                <line x1="41" y1="31" x2="31" y2="85" stroke="#be123c" stroke-width="2" />
+                <line x1="47" y1="31" x2="41" y2="85" stroke="#be123c" stroke-width="2" />
+                <line x1="53" y1="31" x2="59" y2="85" stroke="#be123c" stroke-width="2" />
+                <line x1="59" y1="31" x2="69" y2="85" stroke="#be123c" stroke-width="2" />
+            </svg>
+        `;
+
+        const svgRaincoat = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <path d="M 50,15 C 38,15 35,25 35,32 C 38,32 42,30 50,32 C 58,32 62,30 65,32 C 65,25 62,15 50,15 Z" fill="#ca8a04" />
+                <path d="M 35,32 L 65,32 L 72,85 L 28,85 Z" fill="#eab308" />
+                <path d="M 35,32 L 18,58 L 24,61 L 35,45 Z" fill="#eab308" />
+                <path d="M 65,32 L 82,58 L 76,61 L 65,45 Z" fill="#eab308" />
+                <line x1="50" y1="32" x2="50" y2="85" stroke="#ca8a04" stroke-width="2" />
+                <circle cx="50" cy="42" r="3" fill="#ca8a04" />
+                <circle cx="50" cy="56" r="3" fill="#ca8a04" />
+                <circle cx="50" cy="70" r="3" fill="#ca8a04" />
+            </svg>
+        `;
+
+        const svgSweater = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <path d="M 32,32 L 50,25 L 68,32 L 68,75 L 32,75 Z" fill="#06b6d4" />
+                <path d="M 32,32 L 18,60 L 24,63 L 32,45 Z" fill="#06b6d4" />
+                <path d="M 68,32 L 82,60 L 76,63 L 68,45 Z" fill="#06b6d4" />
+                <path d="M 40,35 L 40,70 M 50,35 L 50,70 M 60,35 L 60,70" stroke="#0891b2" stroke-width="2" stroke-dasharray="2,4" />
+                <path d="M 32,72 L 68,72" stroke="#0891b2" stroke-width="3" />
+            </svg>
+        `;
+
+        const svgTie = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <ellipse cx="50" cy="20" rx="15" ry="5" fill="none" stroke="#475569" stroke-width="3"/>
+                <polygon points="44,22 56,22 52,32 48,32" fill="#4f46e5" stroke="#3730a3" stroke-width="1.5" />
+                <polygon points="48,32 52,32 56,75 50,85 44,75" fill="#6366f1" stroke="#3730a3" stroke-width="1.5" />
+                <path d="M 46,40 L 53,35 M 45,52 L 55,47 M 45,64 L 55,59 M 46,75 L 54,70" stroke="#818cf8" stroke-width="3" stroke-linecap="round" />
+            </svg>
+        `;
+
+        const svgBlouse = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-md">
+                <polygon points="40,24 50,32 60,24 50,20" fill="#db2777" />
+                <path d="M 32,24 L 66,24 L 66,75 L 32,75 Z" fill="#f472b6" />
+                <path d="M 32,24 L 20,38 L 26,42 L 32,32 Z" fill="#f472b6" />
+                <path d="M 66,24 L 78,36 L 72,40 L 66,32 Z" fill="#f472b6" />
+                <circle cx="50" cy="38" r="2.5" fill="#db2777" />
+                <circle cx="50" cy="50" r="2.5" fill="#db2777" />
+                <circle cx="50" cy="62" r="2.5" fill="#db2777" />
+            </svg>
+        `;
+
+        const svgJacket = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-lg">
+                <polygon points="35,28 50,38 65,28 58,22 42,22" fill="#334155" />
+                <path d="M 32,28 L 68,28 L 68,75 L 32,75 Z" fill="#475569" />
+                <path d="M 32,28 L 15,58 L 22,61 L 32,42 Z" fill="#475569" />
+                <path d="M 68,28 L 85,58 L 78,61 L 68,42 Z" fill="#475569" />
+                <line x1="50" y1="28" x2="50" y2="75" stroke="#94a3b8" stroke-width="2" />
+                <line x1="38" y1="50" x2="44" y2="50" stroke="#334155" stroke-width="2" />
+                <line x1="56" y1="50" x2="62" y2="50" stroke="#334155" stroke-width="2" />
+            </svg>
+        `;
+
+        const svgTshirt = `
+            <svg viewBox="0 0 100 100" class="w-24 h-24 drop-shadow-lg">
+                <path d="M 32,25 L 68,25 L 68,75 L 32,75 Z" fill="#10b981" />
+                <path d="M 32,25 L 15,38 L 22,44 L 32,34 Z" fill="#10b981" />
+                <path d="M 68,25 L 85,38 L 78,44 L 68,34 Z" fill="#10b981" />
+                <ellipse cx="50" cy="25" rx="8" ry="4" fill="#065f46" />
+            </svg>
+        `;
+
+        // Unified Boutique Database matching Ex 3 grammar classifications
+        const boutiqueLevels = [
+            { id: "socks", name: "Socks", graphic: svgSocks, type: "are", hint: "Socks are plural (a pair). Use the 'ARE' rack." },
+            { id: "shoes", name: "Shoes", graphic: svgShoes, type: "are", hint: "Shoes are plural (a pair). Use the 'ARE' rack." },
+            { id: "pants", name: "Pants", graphic: svgPants, type: "are", hint: "Pants are plural (two legs). Use the 'ARE' rack." },
+            { id: "skirt", name: "Skirt", graphic: svgSkirt, type: "is", hint: "A skirt is singular. Use the 'IS' rack." },
+            { id: "raincoat", name: "Raincoat", graphic: svgRaincoat, type: "is", hint: "A raincoat is singular. Use the 'IS' rack." },
+            { id: "sweater", name: "Sweater", graphic: svgSweater, type: "is", hint: "A sweater is singular. Use the 'IS' rack." },
+            { id: "tie", name: "Tie", graphic: svgTie, type: "is", hint: "A tie is singular. Use the 'IS' rack." },
+            { id: "blouse", name: "Blouse", graphic: svgBlouse, type: "is", hint: "A blouse is singular. Use the 'IS' rack." },
+            { id: "jacket", name: "Jacket", graphic: svgJacket, type: "is", hint: "A jacket is singular. Use the 'IS' rack." },
+            { id: "tshirt", name: "T-shirt", graphic: svgTshirt, type: "is", hint: "A T-shirt is singular. Use the 'IS' rack." }
+        ];
+
+        let deck = [];
+        let currentIndex = 0;
+        let isAnimating = false;
+        let sortedIsCount = 0;
+        let sortedAreCount = 0;
+
+        // DOM Elements
+        const progressTracker = document.getElementById('progress-tracker');
+        const deckContainer = document.getElementById('card-deck');
+        const zoneIs = document.getElementById('zone-is');
+        const zoneAre = document.getElementById('zone-are');
+        const helperHint = document.getElementById('helper-hint');
+        const particlesLayer = document.getElementById('particles-layer');
+        const endOverlay = document.getElementById('end-overlay');
+        
+        const btnSwipeIs = document.getElementById('btn-swipe-is');
+        const btnSwipeAre = document.getElementById('btn-swipe-are');
+
+        // Added missing selectors for startup screen overlays
+        const startOverlay = document.getElementById('start-overlay');
+        const btnStart = document.getElementById('btn-start');
+
+        // Web Audio Context
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playSwooshSound(isPlural) {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            if (isPlural) {
+                // Rising pitch
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.15);
+            } else {
+                // Falling pitch
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.15);
+            }
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playHangerRattle() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            // Metallic click + rattle
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(900, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.2);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.25);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playWinSound() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Loops ---
+
+        function initGame() {
+            btnStart.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                
+                // Shuffle
+                deck = [...boutiqueLevels].sort(() => Math.random() - 0.5);
+                renderDeck();
+            });
+
+            btnSwipeIs.addEventListener('click', () => handleButtonSwipe('is'));
+            btnSwipeAre.addEventListener('click', () => handleButtonSwipe('are'));
+        }
+
+        function renderDeck() {
+            deckContainer.innerHTML = '';
+            
+            // Render remaining cards from back to front
+            for (let i = deck.length - 1; i >= currentIndex; i--) {
+                const data = deck[i];
+                const card = document.createElement('div');
+                card.className = 'swipe-card';
+                card.id = `card-${i}`;
+                
+                const depth = i - currentIndex;
+                if (depth === 1) card.classList.add('card-behind-1');
+                if (depth === 2) card.classList.add('card-behind-2');
+                if (depth > 2) card.style.display = 'none';
+
+                // Inject vector SVG inside card
+                card.innerHTML = `
+                    <div class="card-stamp stamp-is">Is (Singular)</div>
+                    <div class="card-stamp stamp-are">Are (Plural)</div>
+                    <div class="w-full flex-1 flex flex-col items-center justify-center relative">
+                        <div class="mb-4">${data.graphic}</div>
+                        <h2 class="font-display font-bold text-slate-300 text-lg uppercase tracking-wider">${data.name}</h2>
+                    </div>
+                `;
+
+                if (i === currentIndex) {
+                    addGestureListeners(card);
+                }
+
+                deckContainer.appendChild(card);
+            }
+            
+            updateProgress();
+            isAnimating = false;
+        }
+
+        function addGestureListeners(card) {
+            let startX = 0, currentX = 0, startY = 0, currentY = 0;
+            let isDragging = false;
+            const threshold = 100; // px to commit swipe
+
+            const getPointer = (e) => {
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX, y: clientY };
+            };
+
+            const onPointerDown = (e) => {
+                if (isAnimating) return;
+                e.preventDefault();
+                initAudio();
+
+                isDragging = true;
+                card.classList.add('dragging');
+                card.classList.remove('returning');
+
+                const pointer = getPointer(e);
+                startX = pointer.x;
+                startY = pointer.y;
+
+                card.setPointerCapture(e.pointerId);
+            };
+
+            const onPointerMove = (e) => {
+                if (!isDragging || isAnimating) return;
+                e.preventDefault();
+
+                const pointer = getPointer(e);
+                currentX = pointer.x - startX;
+                currentY = pointer.y - startY;
+
+                // Rotate slightly as card is dragged
+                const rotate = currentX * 0.05;
+                card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)`;
+
+                // Dynamic Stamps and rack highlights
+                const stampIs = card.querySelector('.stamp-is');
+                const stampAre = card.querySelector('.stamp-are');
+                const progress = Math.min(Math.abs(currentX) / threshold, 1);
+
+                if (currentX < 0) {
+                    // Dragging left (IS)
+                    stampIs.style.opacity = progress;
+                    stampAre.style.opacity = 0;
+                    zoneIs.className = 'flex-1 flex flex-col items-start justify-start p-4 opacity-100 rack-zone zone-is border-r border-slate-900 pt-16 gap-3 zone-active-is';
+                    zoneAre.className = 'flex-1 flex flex-col items-end justify-start p-4 opacity-30 rack-zone zone-are pt-16 gap-3';
+                } else {
+                    // Dragging right (ARE)
+                    stampAre.style.opacity = progress;
+                    stampIs.style.opacity = 0;
+                    zoneAre.className = 'flex-1 flex flex-col items-end justify-start p-4 opacity-100 rack-zone zone-are pt-16 gap-3 zone-active-are';
+                    zoneIs.className = 'flex-1 flex flex-col items-start justify-start p-4 opacity-30 rack-zone zone-is border-r border-slate-900 pt-16 gap-3';
+                }
+            };
+
+            const onPointerUp = (e) => {
+                if (!isDragging || isAnimating) return;
+                isDragging = false;
+                card.classList.remove('dragging');
+
+                try {
+                    card.releasePointerCapture(e.pointerId);
+                } catch(err) {}
+
+                // Reset zone highlights
+                zoneIs.className = 'flex-1 flex flex-col items-start justify-start p-4 opacity-50 rack-zone zone-is border-r border-slate-900 pt-16 gap-3';
+                zoneAre.className = 'flex-1 flex flex-col items-end justify-start p-4 opacity-50 rack-zone zone-are pt-16 gap-3';
+
+                if (currentX < -threshold) {
+                    evaluateSwipe(card, 'is', currentX, currentY, currentX * 0.05);
+                } else if (currentX > threshold) {
+                    evaluateSwipe(card, 'are', currentX, currentY, currentX * 0.05);
+                } else {
+                    card.style.transform = `translateY(0) scale(1) rotate(0)`;
+                    card.querySelector('.stamp-is').style.opacity = 0;
+                    card.querySelector('.stamp-are').style.opacity = 0;
+                }
+
+                currentX = 0;
+                currentY = 0;
+            };
+
+            card.addEventListener('pointerdown', onPointerDown);
+            card.addEventListener('pointermove', onPointerMove);
+            card.addEventListener('pointerup', onPointerUp);
+            card.addEventListener('pointercancel', onPointerUp);
+        }
+
+        // --- Button Fallbacks ---
+
+        function handleButtonSwipe(decision) {
+            if (isAnimating || currentIndex >= deck.length) return;
+            initAudio();
+            
+            const card = document.getElementById(`card-${currentIndex}`);
+            const startX = decision === 'is' ? -120 : 120;
+            evaluateSwipe(card, decision, startX, 0, decision === 'is' ? -6 : 6);
+        }
+
+        // --- Evaluation and Hanger Snapping ---
+
+        function evaluateSwipe(card, decision, endX, endY, endRot) {
+            isAnimating = true;
+            const data = deck[currentIndex];
+            const isCorrect = data.type === decision;
+
+            if (isCorrect) {
+                // SUCCESS
+                const isPlural = decision === 'are';
+                playSwooshSound(isPlural);
+
+                // Lock cards at release point
+                card.style.transform = `translate(${endX}px, ${endY}px) rotate(${endRot}deg)`;
+
+                // Swipe Out
+                if (decision === 'is') {
+                    card.classList.add('anim-swipe-left');
+                } else {
+                    card.classList.add('anim-swipe-right');
+                }
+
+                // Fly into visual background hanger
+                setTimeout(() => {
+                    playHangerRattle();
+                    appendHangerItem(data);
+                    
+                    currentIndex++;
+                    if (currentIndex < deck.length) {
+                        renderDeck();
+                    } else {
+                        showEndScreen();
+                    }
+                }, 400);
+
+            } else {
+                // ERROR
+                playErrorSound();
+                
+                // Spring back
+                card.style.transform = `translateY(0) scale(1) rotate(0)`;
+                card.querySelector('.stamp-is').style.opacity = 0;
+                card.querySelector('.stamp-are').style.opacity = 0;
+                
+                card.classList.add('shake-error');
+                helperHint.innerText = data.hint;
+                helperHint.classList.replace('text-slate-400', 'text-rose-500');
+
+                setTimeout(() => {
+                    card.classList.remove('shake-error');
+                    isAnimating = false;
+                }, 500);
+            }
+        }
+
+        function appendHangerItem(data) {
+            const containerId = data.type === 'is' ? 'rack-is-container' : 'rack-are-container';
+            const container = document.getElementById(containerId);
+            
+            // Find first empty hanger slot
+            const slots = container.querySelectorAll('.hanger-slot');
+            const emptySlot = Array.from(slots).find(s => !s.classList.contains('hanger-filled'));
+            
+            if (emptySlot) {
+                emptySlot.classList.add('hanger-filled');
+                // Fill with miniature SVG of the garment
+                emptySlot.innerHTML = `<div class="scale-50 opacity-80">${data.graphic}</div>`;
+                createBurst(emptySlot.getBoundingClientRect());
+            }
+        }
+
+        function updateProgress() {
+            progressTracker.innerText = `SORTED ${currentIndex} / ${boutiqueLevels.length}`;
+            if (currentIndex > 0) {
+                helperHint.innerText = "Excellent organization! Keep sorting.";
+                helperHint.classList.replace('text-rose-500', 'text-slate-400');
+            }
+        }
+
+        function createBurst(rect) {
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 12; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.backgroundColor = Math.random() > 0.5 ? '#ec4899' : '#0ea5e9'; // pink / sky
+                spark.style.left = `${cx}px`;
+                spark.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 30 + Math.random() * 50;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                spark.style.setProperty('--tx', `${tx}px`);
+                spark.style.setProperty('--ty', `${ty}px`);
+                
+                spark.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(spark);
+                setTimeout(() => spark.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+        }
+
+        // Boot
+        window.onload = () => {
+            // Need a user gesture to start AudioContext reliably
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-display text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-6 text-7xl bg-slate-900 rounded-full p-6 shadow-[0_0_30px_rgba(236,72,153,0.5)]'>🥋</span><span class='bg-pink-600 px-8 py-4 rounded-full shadow-lg'>OPEN BOUTIQUE</span>";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                initGame();
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
